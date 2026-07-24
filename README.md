@@ -1,6 +1,6 @@
 # Core Logger
 
-[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/AI-Projects/logger)
+[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/logger)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
 
@@ -348,7 +348,7 @@ Inspired by industry-leading loggers:
 
 ---
 
-**Built with ❤️ by the AI-Projects Team**  
+**Built with ❤️ by Strg-Alt-Entf-0x00**  
 **Version**: 0.9.0  
 **Last Updated**: 2026-07-03
 

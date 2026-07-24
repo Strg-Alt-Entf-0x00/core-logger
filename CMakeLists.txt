@@ -5,8 +5,8 @@ project(core-logger VERSION 0.9.0 LANGUAGES CXX)
 # Project Description
 # ============================================================================
 
-set(PROJECT_DESCRIPTION "Core Logger - Universal C++20 Logging Library for AI-Projects")
-set(PROJECT_HOMEPAGE_URL "https://github.com/AI-Projects/core-logger")
+set(PROJECT_DESCRIPTION "Core Logger - Universal C++20 Logging Library")
+set(PROJECT_HOMEPAGE_URL "https://github.com/Strg-Alt-Entf-0x00/logger")
 
 # ============================================================================
 # Options
