@@ -8,14 +8,14 @@ Professional C++20 logging library with zero-cost abstraction. Header-only, thre
 
 ## Features
 
-- 🚀 **Header-Only** - No compilation, just `#include <core/logger.hpp>`
-- ⚡ **Zero-Cost Abstraction** - Disabled logs compiled out completely
-- 🎯 **C++20 Modern** - Uses `std::source_location`, concepts, and `std::format`
-- 🔒 **Thread-Safe** - Singleton with mutex protection
-- 📝 **Multiple Levels** - TRACE, DEBUG, INFO, WARNING, ERROR, CRITICAL
-- 🎨 **Colored Output** - ANSI colors for console (optional)
-- 📁 **File Rotation** - Automatic log rotation by size
-- 🔧 **Printf-Style** - Familiar formatting with `printf` syntax
+- **Header-Only** - No compilation, just `#include <core/logger.hpp>`
+- **Zero-Cost Abstraction** - Disabled logs compiled out completely
+- **C++20 Modern** - Uses `std::source_location`, concepts, and `std::format`
+- **Thread-Safe** - Singleton with mutex protection
+- **Multiple Levels** - TRACE, DEBUG, INFO, WARNING, ERROR, CRITICAL
+- **Colored Output** - ANSI colors for console (optional)
+- **File Rotation** - Automatic log rotation by size
+- **Printf-Style** - Familiar formatting with `printf` syntax
 
 ## Requirements
 
@@ -113,7 +113,7 @@ endif()
 |-------|-------|-------|
 | TRACE | `LOG_TRACEF(...)` | Finest granularity, detailed traces |
 | DEBUG | `LOG_DEBUGF(...)` | Development/debugging info |
-| INFO | `LOG_INFOF(...)` | Normal operational messages ⭐ |
+| INFO | `LOG_INFOF(...)` | Normal operational messages |
 | WARNING | `LOG_WARNINGF(...)` | Warning conditions |
 | ERROR | `LOG_ERRORF(...)` | Error conditions |
 | CRITICAL | `LOG_CRITICALF(...)` | Critical/fatal errors |
@@ -123,7 +123,7 @@ endif()
 **Printf-Style (Recommended):**
 - `LOG_TRACEF(...)` - Trace with formatting
 - `LOG_DEBUGF(...)` - Debug with formatting
-- `LOG_INFOF(...)` - Info with formatting ⭐ Most common
+- `LOG_INFOF(...)` - Info with formatting Most common
 - `LOG_WARNINGF(...)` - Warning with formatting
 - `LOG_ERRORF(...)` - Error with formatting
 - `LOG_CRITICALF(...)` - Critical with formatting
@@ -302,12 +302,12 @@ logger-0.9.0/
 
 **Old API (REMOVED):**
 ```cpp
-AI_LOG_INFOF("Message: %s", str);  // ❌ OLD
+AI_LOG_INFOF("Message: %s", str);  // OLD
 ```
 
 **New API (CURRENT):**
 ```cpp
-LOG_INFOF("Message: %s", str);     // ✅ NEW
+LOG_INFOF("Message: %s", str);     // NEW
 ```
 
 **Migration:**
@@ -348,7 +348,6 @@ Inspired by industry-leading loggers:
 
 ---
 
-**Built with ❤️ by Strg-Alt-Entf-0x00**  
 **Version**: 0.9.0  
 **Last Updated**: 2026-07-03
 
