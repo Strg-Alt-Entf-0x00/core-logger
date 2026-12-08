@@ -33,22 +33,22 @@ target_compile_features(core-logger INTERFACE cxx_std_20)
 # ============================================================================
 
 if(CORE_LOGGER_JSON_SUPPORT)
-    # Try to find yyjson in third-party-cpp
-    set(YYJSON_PATH "${CMAKE_CURRENT_SOURCE_DIR}/../yyjson-0.12.0")
-    
-    if(EXISTS "${YYJSON_PATH}/yyjson.h")
-        message(STATUS "Found yyjson at: ${YYJSON_PATH}")
-        target_include_directories(core-logger INTERFACE
-            $<BUILD_INTERFACE:${YYJSON_PATH}>
-        )
-        target_compile_definitions(core-logger INTERFACE 
-            CORE_LOGGER_JSON_SUPPORT
-        )
-    else()
-        message(WARNING "JSON support requested but yyjson not found at ${YYJSON_PATH}")
-        message(WARNING "Disabling JSON support")
-        set(CORE_LOGGER_JSON_SUPPORT OFF CACHE BOOL "Enable JSON logging" FORCE)
+    include(FetchContent)
+    set(YYJSON_BUILD_TESTS OFF CACHE BOOL "Disable yyjson tests" FORCE)
+    set(YYJSON_BUILD_FUZZER OFF CACHE BOOL "Disable yyjson fuzzers" FORCE)
+    set(YYJSON_BUILD_MISC OFF CACHE BOOL "Disable yyjson miscellaneous tools" FORCE)
+    set(YYJSON_BUILD_DOC OFF CACHE BOOL "Disable yyjson documentation" FORCE)
+    FetchContent_Declare(yyjson
+        GIT_REPOSITORY https://github.com/ibireme/yyjson.git
+        GIT_TAG 7871d321ff4cd8068c1f777c97975dc2fb640ab3
+    )
+    FetchContent_MakeAvailable(yyjson)
+
+    if(NOT TARGET yyjson::yyjson)
+        add_library(yyjson::yyjson ALIAS yyjson)
     endif()
+    target_compile_definitions(core-logger INTERFACE CORE_LOGGER_JSON_SUPPORT)
+    target_link_libraries(core-logger INTERFACE yyjson::yyjson)
 endif()
 
 # ============================================================================

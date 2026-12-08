@@ -31,11 +31,7 @@ Professional C++20 logging library with zero-cost abstraction. Header-only, thre
 ### Installation
 
 ```bash
-# Copy to your third-party directory
-cp -r logger-0.9.0 your-project/third-party-cpp/
-
-# Header-only - no build needed!
-# Just include in your CMakeLists.txt
+# Add logger directly from its pinned Git revision with CMake FetchContent.
 ```
 
 ### Basic Usage
@@ -92,17 +88,13 @@ LOG_ERROR_IF(failed, "Operation failed");
 ### CMake Integration
 
 ```cmake
-# Add logger as header-only library
-set(LOGGER_DIR "${CMAKE_SOURCE_DIR}/third-party-cpp/logger-0.9.0")
-
-if(EXISTS "${LOGGER_DIR}/CMakeLists.txt")
-    add_subdirectory("${LOGGER_DIR}" logger EXCLUDE_FROM_ALL)
-    
-    # Link to your target
-    target_link_libraries(your_app PRIVATE core::logger)
-else()
-    message(FATAL_ERROR "Logger not found at ${LOGGER_DIR}")
-endif()
+include(FetchContent)
+FetchContent_Declare(logger
+    GIT_REPOSITORY https://github.com/Strg-Alt-Entf-0x00/logger.git
+    GIT_TAG 74a540d1eb5b2dc8b2c749bb22f062de2159bbbf
+)
+FetchContent_MakeAvailable(logger)
+target_link_libraries(your_app PRIVATE core::logger)
 ```
 
 ## Complete API Reference
