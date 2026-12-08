@@ -1,6 +1,6 @@
 # Core Logger
 
-[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/logger)
+[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/core-logger)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
 
@@ -90,8 +90,8 @@ LOG_ERROR_IF(failed, "Operation failed");
 ```cmake
 include(FetchContent)
 FetchContent_Declare(logger
-    GIT_REPOSITORY https://github.com/Strg-Alt-Entf-0x00/logger.git
-    GIT_TAG 74a540d1eb5b2dc8b2c749bb22f062de2159bbbf
+    GIT_REPOSITORY https://github.com/Strg-Alt-Entf-0x00/core-logger.git
+    GIT_TAG main
 )
 FetchContent_MakeAvailable(logger)
 target_link_libraries(your_app PRIVATE core::logger)

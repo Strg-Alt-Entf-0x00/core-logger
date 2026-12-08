@@ -6,7 +6,7 @@ project(core-logger VERSION 0.9.0 LANGUAGES CXX)
 # ============================================================================
 
 set(PROJECT_DESCRIPTION "Core Logger - Universal C++20 Logging Library")
-set(PROJECT_HOMEPAGE_URL "https://github.com/Strg-Alt-Entf-0x00/logger")
+set(PROJECT_HOMEPAGE_URL "https://github.com/Strg-Alt-Entf-0x00/core-logger")
 
 # ============================================================================
 # Options
@@ -40,7 +40,7 @@ if(CORE_LOGGER_JSON_SUPPORT)
     set(YYJSON_BUILD_DOC OFF CACHE BOOL "Disable yyjson documentation" FORCE)
     FetchContent_Declare(yyjson
         GIT_REPOSITORY https://github.com/ibireme/yyjson.git
-        GIT_TAG 7871d321ff4cd8068c1f777c97975dc2fb640ab3
+        GIT_TAG 0.13.0
     )
     FetchContent_MakeAvailable(yyjson)
 
