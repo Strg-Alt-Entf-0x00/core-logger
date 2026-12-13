@@ -21,7 +21,7 @@
  *
  * @version 0.9.0
  * @date 2026-06-17
- * @license MIT
+ * @license PolyForm Noncommercial License 1.0.0
  * @author Projects Team
  * @standard C++20 (Minimum requirement)
  */

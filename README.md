@@ -1,7 +1,7 @@
 # Core Logger
 
 [![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/core-logger)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
 
 Professional C++20 logging library with zero-cost abstraction. Header-only, thread-safe, and production-ready.
@@ -332,7 +332,11 @@ A: Compatibility and simplicity. Works everywhere, no external dependencies.
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) for details.
+This project is distributed under the
+[PolyForm Noncommercial License 1.0.0](LICENSE).
+
+Commercial licensing inquiries can be sent to the
+[project owner](https://github.com/Strg-Alt-Entf-0x00).
 
 ## Credits
 
