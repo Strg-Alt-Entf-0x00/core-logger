@@ -106,8 +106,18 @@ install(FILES
     README.md
     LICENSE
     CHANGELOG.md
+    THIRD_PARTY_NOTICES.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/core-logger
 )
+
+if(CORE_LOGGER_JSON_SUPPORT)
+    if(NOT EXISTS "${yyjson_SOURCE_DIR}/LICENSE")
+        message(FATAL_ERROR "yyjson's LICENSE file is required for JSON-enabled installations.")
+    endif()
+    install(FILES "${yyjson_SOURCE_DIR}/LICENSE"
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/core-logger/yyjson
+    )
+endif()
 
 # ============================================================================
 # Summary
