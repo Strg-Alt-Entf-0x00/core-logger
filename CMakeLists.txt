@@ -13,6 +13,7 @@ set(PROJECT_HOMEPAGE_URL "https://github.com/Strg-Alt-Entf-0x00/core-logger")
 # ============================================================================
 
 option(CORE_LOGGER_JSON_SUPPORT "Enable JSON logging (requires yyjson)" OFF)
+option(CORE_LOGGER_BUILD_EXAMPLES "Build the basic example program" OFF)
 
 # ============================================================================
 # Interface Library (Header-Only)
@@ -95,6 +96,17 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/core-logger-config.cmake"
     "${CMAKE_CURRENT_BINARY_DIR}/core-logger-config-version.cmake"
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/core-logger
+)
+
+if(CORE_LOGGER_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
+
+install(FILES
+    README.md
+    LICENSE
+    CHANGELOG.md
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/core-logger
 )
 
 # ============================================================================

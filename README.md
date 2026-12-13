@@ -28,10 +28,12 @@ Professional C++20 logging library with zero-cost abstraction. Header-only, thre
 
 ## Quick Start
 
-### Installation
+### Build and installation
 
-```bash
-# Add logger directly from its pinned Git revision with CMake FetchContent.
+Build the example and install the CMake package with:
+
+```powershell
+.\build.ps1
 ```
 
 ### Basic Usage
@@ -284,6 +286,7 @@ logger-0.9.0/
 ├── examples/
 │   ├── basic_logging.cpp
 │   └── CMakeLists.txt
+├── build.ps1
 ├── CMakeLists.txt
 ├── CHANGELOG.md                 # Version history and breaking changes
 ├── README.md                    # This file
@@ -341,5 +344,5 @@ Inspired by industry-leading loggers:
 ---
 
 **Version**: 0.9.0  
-**Last Updated**: 2026-07-03
+**Last Updated**: 2026-12-13
 
