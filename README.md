@@ -4,26 +4,24 @@
 [![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
 [![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
 
-Professional C++20 logging library with zero-cost abstraction. Header-only, thread-safe, and production-ready.
+Professional C++20 logging library. Header-only and thread-safe. The package is named `core-logger`, with the C++ namespace `core_logger` and CMake target `core_logger::core_logger`.
 
 ## Features
 
-- **Header-Only** - No compilation, just `#include <core/logger.hpp>`
-- **Zero-Cost Abstraction** - Disabled logs compiled out completely
+- **Header-Only** - No compilation, just `#include <core_logger/logger.hpp>`
+- **Runtime Level Filtering** - Messages below the configured level are skipped before formatting
 - **C++20 Modern** - Uses `std::source_location`, concepts, and `std::format`
 - **Thread-Safe** - Singleton with mutex protection
 - **Multiple Levels** - TRACE, DEBUG, INFO, WARNING, ERROR, CRITICAL
 - **Colored Output** - ANSI colors for console (optional)
 - **File Rotation** - Automatic log rotation by size
+- **JSON File Output** - Optional JSON Lines output using yyjson
 - **Printf-Style** - Familiar formatting with `printf` syntax
 
 ## Requirements
 
 - **CMake**: 3.20 or higher
-- **Compiler**: C++20 support required
-  - MSVC 2019 16.11+ (Visual Studio 2019)
-  - GCC 11+
-  - Clang 13+
+- **Compiler**: A compiler with C++20 support
 - **Platform**: Windows, Linux, macOS
 
 ## Quick Start
@@ -39,21 +37,21 @@ Build the example and install the CMake package with:
 ### Basic Usage
 
 ```cpp
-#include <core/logger.hpp>
+#include <core_logger/logger.hpp>
 
 int main() {
     // Initialize logger (once at startup)
-    core::LogConfig config;
-    config.min_level = core::LogLevel::INFO;
+    core_logger::LogConfig config;
+    config.min_level = core_logger::LogLevel::Info;
     config.console_output = true;
     config.colored_output = true;
-    core::Logger::instance().initialize(config);
+    core_logger::Logger::instance().initialize(config);
     
     // Use logging macros (most common)
-    LOG_INFO("Application started");
-    LOG_INFOF("Loaded %d configuration items", 42);
-    LOG_WARNINGF("Using fallback device: %s", "CPU");
-    LOG_ERROR("Critical failure occurred");
+    CORE_LOGGER_INFO("Application started");
+    CORE_LOGGER_INFOF("Loaded %d configuration items", 42);
+    CORE_LOGGER_WARNINGF("Using fallback device: %s", "CPU");
+    CORE_LOGGER_ERROR("Critical failure occurred");
     
     return 0;
 }
@@ -63,41 +61,52 @@ int main() {
 
 **Printf-Style (Most Common):**
 ```cpp
-LOG_INFOF("Processing file: %s", filename.c_str());
-LOG_DEBUGF("Memory usage: %zu MB", memory_mb);
-LOG_ERRORF("Failed to load: %s (code: %d)", path, error_code);
+CORE_LOGGER_INFOF("Processing file: %s", filename.c_str());
+CORE_LOGGER_DEBUGF("Memory usage: %zu MB", memory_mb);
+CORE_LOGGER_ERRORF("Failed to load: %s (code: %d)", path, error_code);
 ```
 
 **Simple String:**
 ```cpp
-LOG_INFO("Application initialized");
-LOG_WARNING("Low disk space");
-LOG_ERROR("Database connection lost");
+CORE_LOGGER_INFO("Application initialized");
+CORE_LOGGER_WARNING("Low disk space");
+CORE_LOGGER_ERROR("Database connection lost");
 ```
 
 **With Source Location (Debugging):**
 ```cpp
-LOG_INFO_LOC("Checkpoint reached");  // Adds file:line info
-LOG_ERROR_LOC("Assertion failed");
+CORE_LOGGER_INFO_LOC("Checkpoint reached");  // Adds file:line info
+CORE_LOGGER_ERROR_LOC("Assertion failed");
 ```
 
 **Conditional Logging:**
 ```cpp
-LOG_INFO_IF(verbose, "Detailed information");
-LOG_ERROR_IF(failed, "Operation failed");
+CORE_LOGGER_INFO_IF(verbose, "Detailed information");
+CORE_LOGGER_ERROR_IF(failed, "Operation failed");
 ```
 
 ### CMake Integration
 
 ```cmake
 include(FetchContent)
-FetchContent_Declare(logger
+FetchContent_Declare(core_logger
     GIT_REPOSITORY https://github.com/Strg-Alt-Entf-0x00/core-logger.git
     GIT_TAG main
 )
-FetchContent_MakeAvailable(logger)
-target_link_libraries(your_app PRIVATE core::logger)
+FetchContent_MakeAvailable(core_logger)
+target_link_libraries(your_app PRIVATE core_logger::core_logger)
 ```
+
+For an installed package:
+
+```cmake
+find_package(core-logger CONFIG REQUIRED)
+target_link_libraries(your_app PRIVATE core_logger::core_logger)
+```
+
+JSON file output is optional and disabled by default. Enable it when configuring
+the project with `-DCORE_LOGGER_JSON_SUPPORT=ON`, then set
+`config.json_format = true` together with file output.
 
 ## Complete API Reference
 
@@ -105,65 +114,69 @@ target_link_libraries(your_app PRIVATE core::logger)
 
 | Level | Macro | Usage |
 |-------|-------|-------|
-| TRACE | `LOG_TRACEF(...)` | Finest granularity, detailed traces |
-| DEBUG | `LOG_DEBUGF(...)` | Development/debugging info |
-| INFO | `LOG_INFOF(...)` | Normal operational messages |
-| WARNING | `LOG_WARNINGF(...)` | Warning conditions |
-| ERROR | `LOG_ERRORF(...)` | Error conditions |
-| CRITICAL | `LOG_CRITICALF(...)` | Critical/fatal errors |
+| TRACE | `CORE_LOGGER_TRACEF(...)` | Finest granularity, detailed traces |
+| DEBUG | `CORE_LOGGER_DEBUGF(...)` | Development/debugging info |
+| INFO | `CORE_LOGGER_INFOF(...)` | Normal operational messages |
+| WARNING | `CORE_LOGGER_WARNINGF(...)` | Warning conditions |
+| ERROR | `CORE_LOGGER_ERRORF(...)` | Error conditions |
+| CRITICAL | `CORE_LOGGER_CRITICALF(...)` | Critical/fatal errors |
 
 ### Macro Variants
 
 **Printf-Style (Recommended):**
-- `LOG_TRACEF(...)` - Trace with formatting
-- `LOG_DEBUGF(...)` - Debug with formatting
-- `LOG_INFOF(...)` - Info with formatting Most common
-- `LOG_WARNINGF(...)` - Warning with formatting
-- `LOG_ERRORF(...)` - Error with formatting
-- `LOG_CRITICALF(...)` - Critical with formatting
+- `CORE_LOGGER_TRACEF(...)` - Trace with formatting
+- `CORE_LOGGER_DEBUGF(...)` - Debug with formatting
+- `CORE_LOGGER_INFOF(...)` - Info with formatting Most common
+- `CORE_LOGGER_WARNINGF(...)` - Warning with formatting
+- `CORE_LOGGER_ERRORF(...)` - Error with formatting
+- `CORE_LOGGER_CRITICALF(...)` - Critical with formatting
 
 **Simple String:**
-- `LOG_TRACE(msg)` - Trace without formatting
-- `LOG_DEBUG(msg)` - Debug without formatting
-- `LOG_INFO(msg)` - Info without formatting
-- `LOG_WARNING(msg)` - Warning without formatting
-- `LOG_ERROR(msg)` - Error without formatting
-- `LOG_CRITICAL(msg)` - Critical without formatting
+- `CORE_LOGGER_TRACE(msg)` - Trace without formatting
+- `CORE_LOGGER_DEBUG(msg)` - Debug without formatting
+- `CORE_LOGGER_INFO(msg)` - Info without formatting
+- `CORE_LOGGER_WARNING(msg)` - Warning without formatting
+- `CORE_LOGGER_ERROR(msg)` - Error without formatting
+- `CORE_LOGGER_CRITICAL(msg)` - Critical without formatting
 
 **With Source Location:**
-- `LOG_INFO_LOC(msg)` - Adds `[file:line]` to output
-- `LOG_ERROR_LOC(msg)` - Adds `[file:line]` to output
+- `CORE_LOGGER_INFO_LOC(msg)` - Adds `[file:line]` to output
+- `CORE_LOGGER_ERROR_LOC(msg)` - Adds `[file:line]` to output
 
 **Conditional:**
-- `LOG_INFO_IF(cond, msg)` - Log only if condition is true
-- `LOG_ERROR_IF(cond, msg)` - Log only if condition is true
+- `CORE_LOGGER_INFO_IF(cond, msg)` - Log only if condition is true
+- `CORE_LOGGER_ERROR_IF(cond, msg)` - Log only if condition is true
 
 ## Advanced Configuration
 
 ### File Logging with Rotation
 
+When file output is enabled, provide a non-empty `log_file_path` and non-zero
+values for `max_file_size_bytes` and `max_files`. Invalid file-rotation
+configuration throws `std::invalid_argument`.
+
 ```cpp
-core::LogConfig config;
-config.min_level = core::LogLevel::DEBUG;
+core_logger::LogConfig config;
+config.min_level = core_logger::LogLevel::Debug;
 config.console_output = true;
 config.file_output = true;
 config.log_file_path = "logs/app.log";
 config.max_file_size_bytes = 10 * 1024 * 1024;  // 10 MB
 config.max_files = 5;  // Keep 5 rotated files
 
-core::Logger::instance().initialize(config);
+core_logger::Logger::instance().initialize(config);
 
 // Logs to both console and file
-LOG_INFOF("Application version: %s", VERSION);
+CORE_LOGGER_INFOF("Application version: %s", VERSION);
 ```
 
 ### Colored Console Output
 
 ```cpp
-core::LogConfig config;
+core_logger::LogConfig config;
 config.colored_output = true;  // Enable ANSI colors
 
-core::Logger::instance().initialize(config);
+core_logger::Logger::instance().initialize(config);
 
 // Colors automatically applied:
 // TRACE   = White
@@ -178,64 +191,57 @@ core::Logger::instance().initialize(config);
 
 ```cpp
 // Change log level at runtime
-core::Logger::instance().set_level(core::LogLevel::DEBUG);
+core_logger::Logger::instance().set_level(core_logger::LogLevel::Debug);
 
 // Check current level
-auto level = core::Logger::instance().get_level();
+auto level = core_logger::Logger::instance().get_level();
 
 // Check if level is enabled (for expensive operations)
-if (core::should_log(core::LogLevel::DEBUG)) {
+if (core_logger::should_log(core_logger::LogLevel::Debug)) {
     std::string expensive_data = gather_debug_info();
-    LOG_DEBUGF("Debug: %s", expensive_data.c_str());
+    CORE_LOGGER_DEBUGF("Debug: %s", expensive_data.c_str());
 }
 ```
 
 ## Performance
 
-### Zero-Cost Abstraction
+### Runtime Level Filtering
 
-Disabled log statements are **completely removed** at compile time:
+Messages below the configured minimum level are filtered before formatting:
 
 ```cpp
-// With min_level = INFO, this compiles to nothing:
-LOG_DEBUGF("Expensive: %s", heavy_computation().c_str());
-// heavy_computation() is never called!
+// With min_level = INFO, this message is skipped at runtime:
+CORE_LOGGER_DEBUGF("Expensive: %s", heavy_computation().c_str());
+// heavy_computation() is not called because the macro checks the level first.
 ```
 
-### Benchmarks
-
-| Operation | Time (avg) |
-|-----------|------------|
-| LOG_INFO (disabled) | ~0 ns (compiled out) |
-| LOG_INFO (enabled, console) | ~50 μs |
-| LOG_INFOF (enabled, file) | ~100 μs |
-| File rotation check | ~10 μs |
+No benchmark results are published in this repository.
 
 ## Examples
 
 ### Example 1: Basic Application Logging
 
 ```cpp
-#include <core/logger.hpp>
+#include <core_logger/logger.hpp>
 
 int main() {
     // Initialize
-    core::LogConfig config;
-    config.min_level = core::LogLevel::INFO;
-    core::Logger::instance().initialize(config);
+    core_logger::LogConfig config;
+    config.min_level = core_logger::LogLevel::Info;
+    core_logger::Logger::instance().initialize(config);
     
-    LOG_INFO("Application starting...");
+    CORE_LOGGER_INFO("Application starting...");
     
     try {
         // Your code here
-        LOG_INFOF("Processing %d items", item_count);
+        CORE_LOGGER_INFOF("Processing %d items", item_count);
         
     } catch (const std::exception& e) {
-        LOG_ERRORF("Exception caught: %s", e.what());
+        CORE_LOGGER_ERRORF("Exception caught: %s", e.what());
         return 1;
     }
     
-    LOG_INFO("Application completed successfully");
+    CORE_LOGGER_INFO("Application completed successfully");
     return 0;
 }
 ```
@@ -245,20 +251,20 @@ int main() {
 ```cpp
 // my_library.h
 #pragma once
-#include <core/logger.hpp>
+#include <core_logger/logger.hpp>
 
 class MyLibrary {
 public:
     void process(const std::string& data) {
-        LOG_INFOF("Processing data: %s", data.c_str());
+        CORE_LOGGER_INFOF("Processing data: %s", data.c_str());
         
         if (data.empty()) {
-            LOG_WARNING("Empty data received");
+            CORE_LOGGER_WARNING("Empty data received");
             return;
         }
         
         // Process...
-        LOG_DEBUGF("Data processed: %zu bytes", data.size());
+        CORE_LOGGER_DEBUGF("Data processed: %zu bytes", data.size());
     }
 };
 ```
@@ -267,19 +273,19 @@ public:
 
 ```cpp
 // Only gather debug info if DEBUG level is enabled
-if (core::should_log(core::LogLevel::DEBUG)) {
+if (core_logger::should_log(core_logger::LogLevel::Debug)) {
     auto debug_info = gather_expensive_debug_data();
-    LOG_DEBUGF("Debug info: %s", debug_info.c_str());
+    CORE_LOGGER_DEBUGF("Debug info: %s", debug_info.c_str());
 }
-// If DEBUG disabled, gather_expensive_debug_data() never called!
+// If DEBUG is disabled, gather_expensive_debug_data() is not called.
 ```
 
 ## Project Structure
 
 ```
-logger-0.9.0/
+core-logger/
 ├── include/
-│   └── core/
+│   └── core_logger/
 │       └── logger.hpp           # Complete implementation (header-only)
 ├── cmake/
 │   └── core-logger-config.cmake.in
@@ -290,45 +296,26 @@ logger-0.9.0/
 ├── CMakeLists.txt
 ├── CHANGELOG.md                 # Version history and breaking changes
 ├── README.md                    # This file
-└── LICENSE
+├── LICENSE
+└── THIRD_PARTY_NOTICES.md       # Notices for optional third-party dependencies
 ```
-
-## Migration from AI_LOG_* (v0.9.x)
-
-**Old API (REMOVED):**
-```cpp
-AI_LOG_INFOF("Message: %s", str);  // OLD
-```
-
-**New API (CURRENT):**
-```cpp
-LOG_INFOF("Message: %s", str);     // NEW
-```
-
-**Migration:**
-```bash
-# Find & replace in your project
-find . -type f \( -name "*.cpp" -o -name "*.h" \) -exec sed -i 's/AI_LOG_/LOG_/g' {} +
-```
-
-See [CHANGELOG.md](CHANGELOG.md) for complete migration guide.
 
 ## FAQ
 
 **Q: Why header-only?**  
-A: Zero integration cost, no linking issues, easy to use.
+A: Consumers can include the public header and link the CMake interface target; no separate logger binary is needed.
 
 **Q: Is it thread-safe?**  
 A: Yes, singleton with mutex protection.
 
 **Q: Performance impact?**  
-A: Zero when disabled (compiled out), minimal when enabled (~50-100 μs per log).
+A: Messages below the configured level are skipped before formatting. No benchmark results are currently published.
 
 **Q: Can I use it in a library?**  
 A: Yes! Header-only design makes it perfect for libraries.
 
 **Q: Why printf-style instead of fmt/std::format?**  
-A: Compatibility and simplicity. Works everywhere, no external dependencies.
+A: The logging API uses `std::snprintf`-style formatting. JSON output is the only optional feature that requires an external dependency.
 
 ## License
 
@@ -340,13 +327,11 @@ Commercial licensing inquiries can be sent to the
 
 ## Credits
 
-Inspired by industry-leading loggers:
-- **spdlog** (24k+ stars) - Performance patterns
-- **plog** (2.2k+ stars) - Header-only & zero-cost abstraction
-- **glog** (Google) - Production-ready patterns
+Design references include **spdlog**, **plog**, and **glog**.
 
 ---
 
-**Version**: 0.9.0  
-**Last Updated**: 2026-12-13
+- **Project**: `core-logger`
+- **Version**: 0.9.0
+- **Last Updated**: 2026-12-14
 

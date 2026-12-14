@@ -20,6 +20,3 @@ until included in a versioned release.
   size-based file rotation.
 - Optional JSON logging through yyjson and an installable CMake package.
 
-### Changed
-
-- Replaced the legacy `AI_LOG_*` macro names with the `LOG_*` API.

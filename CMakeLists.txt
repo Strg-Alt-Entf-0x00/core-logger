@@ -19,15 +19,15 @@ option(CORE_LOGGER_BUILD_EXAMPLES "Build the basic example program" OFF)
 # Interface Library (Header-Only)
 # ============================================================================
 
-add_library(core-logger INTERFACE)
-add_library(core::logger ALIAS core-logger)
+add_library(core_logger INTERFACE)
+add_library(core_logger::core_logger ALIAS core_logger)
 
-target_include_directories(core-logger INTERFACE
+target_include_directories(core_logger INTERFACE
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:include>
 )
 
-target_compile_features(core-logger INTERFACE cxx_std_20)
+target_compile_features(core_logger INTERFACE cxx_std_20)
 
 # ============================================================================
 # Optional: JSON Support (yyjson)
@@ -48,8 +48,8 @@ if(CORE_LOGGER_JSON_SUPPORT)
     if(NOT TARGET yyjson::yyjson)
         add_library(yyjson::yyjson ALIAS yyjson)
     endif()
-    target_compile_definitions(core-logger INTERFACE CORE_LOGGER_JSON_SUPPORT)
-    target_link_libraries(core-logger INTERFACE yyjson::yyjson)
+    target_compile_definitions(core_logger INTERFACE CORE_LOGGER_JSON_SUPPORT)
+    target_link_libraries(core_logger INTERFACE yyjson::yyjson)
 endif()
 
 # ============================================================================
@@ -65,7 +65,7 @@ install(DIRECTORY include/
 )
 
 # Install targets
-install(TARGETS core-logger
+install(TARGETS core_logger
     EXPORT core-logger-targets
     INCLUDES DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
 )
@@ -73,7 +73,7 @@ install(TARGETS core-logger
 # Install export
 install(EXPORT core-logger-targets
     FILE core-logger-targets.cmake
-    NAMESPACE core::
+    NAMESPACE core_logger::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/core-logger
 )
 

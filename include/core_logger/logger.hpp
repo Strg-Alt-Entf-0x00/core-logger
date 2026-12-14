@@ -1,5 +1,5 @@
 /**
- * @file logger.hpp
+ * @file core_logger/logger.hpp
  * @brief Core Logger - Professional C++20 Logging Library
  *
  * Universal logging library.
@@ -11,8 +11,8 @@
  * - Header-only (single include)
  * - C++20 std::source_location (automatic file/line tracking)
  * - Thread-safe (C++11 magic statics + mutex)
- * - Zero-cost abstraction (disabled logs compiled out)
- * - Printf-style API (compatible with existing code)
+ * - Runtime level filtering (disabled log messages skip formatting)
+ * - Printf-style formatting API
  * - Colored console output (ANSI)
  * - File output with size-based rotation
  * - Optional JSON output (yyjson integration)
@@ -31,52 +31,44 @@
 #include <atomic>
 #include <chrono>
 #include <concepts> // C++20: Concepts for type safety
-#include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <format> // C++20: std::format support
 #include <fstream>
 #include <iomanip>
 #include <iostream>
-#include <memory>
 #include <mutex>
 #include <source_location> // C++20: Automatic source location
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
+#include <type_traits>
+#include <utility>
 
 // Optional JSON support (requires yyjson)
 #ifdef CORE_LOGGER_JSON_SUPPORT
-#include <map>
 #include <yyjson.h>
 
 #endif
 
-namespace core {
+namespace core_logger {
 
 // ============================================================================
-// Log Levels (spdlog-inspired with TRACE level)
+// Log Levels
 // ============================================================================
-
-#ifdef TRACE
-#undef TRACE
-#endif
-#ifdef DEBUG
-#undef DEBUG
-#endif
-#ifdef ERROR
-#undef ERROR
-#endif
 
 enum class LogLevel {
-  TRACE = 0,    // Finest granularity
-  DEBUG = 1,    // Debug information
-  INFO = 2,     // Informational messages
-  WARNING = 3,  // Warning messages
-  ERROR = 4,    // Error messages
-  CRITICAL = 5, // Critical/Fatal messages
-  OFF = 6       // Logging disabled
+  Trace = 0,
+  Debug = 1,
+  Info = 2,
+  Warning = 3,
+  Error = 4,
+  Critical = 5,
+  Off = 6
 };
 
 // ============================================================================
@@ -84,7 +76,7 @@ enum class LogLevel {
 // ============================================================================
 
 struct LogConfig {
-  LogLevel min_level = LogLevel::INFO;
+  LogLevel min_level = LogLevel::Info;
   bool console_output = true;
   bool file_output = false;
   std::filesystem::path log_file_path;
@@ -94,9 +86,6 @@ struct LogConfig {
   // Rotation settings
   size_t max_file_size_bytes = 10 * 1024 * 1024; // 10 MB
   size_t max_files = 3;
-
-  // Performance
-  bool async_mode = false; // Future: async logging support
 };
 
 // ============================================================================
@@ -145,6 +134,17 @@ public:
   // ========================================================================
 
   void initialize(const LogConfig &config) {
+    if (config.file_output) {
+      if (config.log_file_path.empty()) {
+        throw std::invalid_argument(
+            "log_file_path must be set when file_output is enabled");
+      }
+      if (config.max_file_size_bytes == 0 || config.max_files == 0) {
+        throw std::invalid_argument(
+            "file rotation size and max_files must be greater than zero");
+      }
+    }
+
     std::lock_guard<std::mutex> lock(mutex_);
     config_ = config;
     level_.store(config.min_level, std::memory_order_relaxed);
@@ -153,7 +153,6 @@ public:
       open_log_file();
     }
 
-    initialized_ = true;
   }
 
   // ========================================================================
@@ -166,7 +165,7 @@ public:
 
   LogLevel get_level() const { return level_.load(std::memory_order_relaxed); }
 
-  // Fast level check (used by macros for zero-cost abstraction)
+  // Fast level check used by logging macros
   inline bool should_log(LogLevel log_level) const {
     return log_level >= level_.load(std::memory_order_relaxed);
   }
@@ -209,7 +208,7 @@ public:
         write_json(log_level, log_message, loc);
       } else {
         file_stream_ << formatted << std::endl;
-        check_rotation();
+        update_file_size_and_rotate();
       }
     }
   }
@@ -244,56 +243,56 @@ public:
   // Convenience Methods (per level)
   // ========================================================================
 
-  void trace(std::string_view msg) { log(LogLevel::TRACE, msg); }
-  void debug(std::string_view msg) { log(LogLevel::DEBUG, msg); }
-  void info(std::string_view msg) { log(LogLevel::INFO, msg); }
-  void warning(std::string_view msg) { log(LogLevel::WARNING, msg); }
-  void error(std::string_view msg) { log(LogLevel::ERROR, msg); }
-  void critical(std::string_view msg) { log(LogLevel::CRITICAL, msg); }
+  void trace(std::string_view msg) { log(LogLevel::Trace, msg); }
+  void debug(std::string_view msg) { log(LogLevel::Debug, msg); }
+  void info(std::string_view msg) { log(LogLevel::Info, msg); }
+  void warning(std::string_view msg) { log(LogLevel::Warning, msg); }
+  void error(std::string_view msg) { log(LogLevel::Error, msg); }
+  void critical(std::string_view msg) { log(LogLevel::Critical, msg); }
 
   // With source location
   void trace(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::TRACE, msg);
+    log(loc, LogLevel::Trace, msg);
   }
   void debug(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::DEBUG, msg);
+    log(loc, LogLevel::Debug, msg);
   }
   void info(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::INFO, msg);
+    log(loc, LogLevel::Info, msg);
   }
   void warning(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::WARNING, msg);
+    log(loc, LogLevel::Warning, msg);
   }
   void error(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::ERROR, msg);
+    log(loc, LogLevel::Error, msg);
   }
   void critical(SourceLoc loc, std::string_view msg) {
-    log(loc, LogLevel::CRITICAL, msg);
+    log(loc, LogLevel::Critical, msg);
   }
 
   // Printf-style convenience
   template <typename... Args> void tracef(const char *fmt, Args &&...args) {
-    logf(LogLevel::TRACE, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Trace, fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args> void debugf(const char *fmt, Args &&...args) {
-    logf(LogLevel::DEBUG, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Debug, fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args> void infof(const char *fmt, Args &&...args) {
-    logf(LogLevel::INFO, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Info, fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args> void warningf(const char *fmt, Args &&...args) {
-    logf(LogLevel::WARNING, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Warning, fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args> void errorf(const char *fmt, Args &&...args) {
-    logf(LogLevel::ERROR, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Error, fmt, std::forward<Args>(args)...);
   }
 
   template <typename... Args> void criticalf(const char *fmt, Args &&...args) {
-    logf(LogLevel::CRITICAL, fmt, std::forward<Args>(args)...);
+    logf(LogLevel::Critical, fmt, std::forward<Args>(args)...);
   }
 
   // ========================================================================
@@ -319,10 +318,9 @@ private:
   ~Logger() { close(); }
 
   std::mutex mutex_;
-  std::atomic<LogLevel> level_{LogLevel::INFO};
+  std::atomic<LogLevel> level_{LogLevel::Info};
   LogConfig config_;
   std::ofstream file_stream_;
-  bool initialized_ = false;
   size_t current_file_size_ = 0;
 
   // ========================================================================
@@ -407,17 +405,17 @@ private:
 
   const char *level_to_string(LogLevel level) const {
     switch (level) {
-    case LogLevel::TRACE:
+    case LogLevel::Trace:
       return "TRACE";
-    case LogLevel::DEBUG:
+    case LogLevel::Debug:
       return "DEBUG";
-    case LogLevel::INFO:
+    case LogLevel::Info:
       return "INFO";
-    case LogLevel::WARNING:
+    case LogLevel::Warning:
       return "WARN";
-    case LogLevel::ERROR:
+    case LogLevel::Error:
       return "ERROR";
-    case LogLevel::CRITICAL:
+    case LogLevel::Critical:
       return "CRITICAL";
     default:
       return "UNKNOWN";
@@ -429,17 +427,17 @@ private:
       return "";
 
     switch (level) {
-    case LogLevel::TRACE:
+    case LogLevel::Trace:
       return "\033[37m"; // White
-    case LogLevel::DEBUG:
+    case LogLevel::Debug:
       return "\033[36m"; // Cyan
-    case LogLevel::INFO:
+    case LogLevel::Info:
       return "\033[32m"; // Green
-    case LogLevel::WARNING:
+    case LogLevel::Warning:
       return "\033[33m"; // Yellow
-    case LogLevel::ERROR:
+    case LogLevel::Error:
       return "\033[31m"; // Red
-    case LogLevel::CRITICAL:
+    case LogLevel::Critical:
       return "\033[35m"; // Magenta
     default:
       return "";
@@ -450,14 +448,14 @@ private:
     const char *color = level_to_color(log_level);
     const char *reset = config_.colored_output ? "\033[0m" : "";
 
-    if (log_level >= LogLevel::ERROR) {
+    if (log_level >= LogLevel::Error) {
       std::cerr << color << formatted << reset << std::endl;
     } else {
       std::cout << color << formatted << reset << std::endl;
     }
   }
 
-#ifdef AIPROJECT_LOGGER_JSON_SUPPORT
+#ifdef CORE_LOGGER_JSON_SUPPORT
   void write_json(LogLevel log_level, std::string_view log_message, SourceLoc loc) {
     yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
@@ -487,8 +485,8 @@ private:
     const char *json = yyjson_mut_write(doc, 0, NULL);
     if (json) {
       file_stream_ << json << std::endl;
-      current_file_size_ += std::strlen(json) + 1;
-      free((void *)json);
+      std::free((void *)json);
+      update_file_size_and_rotate();
     }
 
     yyjson_mut_doc_free(doc);
@@ -498,6 +496,14 @@ private:
     // JSON support not enabled
   }
 #endif
+
+  void update_file_size_and_rotate() {
+    const auto position = file_stream_.tellp();
+    if (position != std::streampos(-1)) {
+      current_file_size_ = static_cast<size_t>(static_cast<std::streamoff>(position));
+    }
+    check_rotation();
+  }
 };
 
 // ============================================================================
@@ -510,112 +516,94 @@ inline bool should_log(LogLevel log_level) {
   return Logger::instance().should_log(log_level);
 }
 
-} // namespace core
+} // namespace core_logger
 
-// ============================================================================
-// GLOBAL LOGGING MACROS (Zero-Cost Abstraction Pattern from plog)
-// ============================================================================
+#define CORE_LOGGER_DETAIL_SOURCE_LOCATION() ::core_logger::SourceLoc::current()
+#define CORE_LOGGER_DETAIL_LOG(log_level, ...)                                     \
+  do {                                                                             \
+    if (::core_logger::should_log(log_level)) {                                    \
+      __VA_ARGS__;                                                                 \
+    }                                                                              \
+  } while (false)
 
-// ============================================================================
-// GLOBAL LOGGING MACROS (Zero-Cost Abstraction Pattern)
-// ============================================================================
+#define CORE_LOGGER_TRACE(msg)                                                     \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Trace,                           \
+                         ::core_logger::Logger::instance().trace(msg))
+#define CORE_LOGGER_DEBUG(msg)                                                     \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Debug,                           \
+                         ::core_logger::Logger::instance().debug(msg))
+#define CORE_LOGGER_INFO(msg)                                                      \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Info,                            \
+                         ::core_logger::Logger::instance().info(msg))
+#define CORE_LOGGER_WARNING(msg)                                                   \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Warning,                         \
+                         ::core_logger::Logger::instance().warning(msg))
+#define CORE_LOGGER_ERROR(msg)                                                     \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Error,                           \
+                         ::core_logger::Logger::instance().error(msg))
+#define CORE_LOGGER_CRITICAL(msg)                                                  \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Critical,                        \
+                         ::core_logger::Logger::instance().critical(msg))
 
-// Source location capture (C++20)
-#define CORE_LOC() core::SourceLoc::current()
+#define CORE_LOGGER_TRACEF(...)                                                    \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Trace,                           \
+                         ::core_logger::Logger::instance().tracef(__VA_ARGS__))
+#define CORE_LOGGER_DEBUGF(...)                                                    \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Debug,                           \
+                         ::core_logger::Logger::instance().debugf(__VA_ARGS__))
+#define CORE_LOGGER_INFOF(...)                                                     \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Info,                            \
+                         ::core_logger::Logger::instance().infof(__VA_ARGS__))
+#define CORE_LOGGER_WARNINGF(...)                                                  \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Warning,                         \
+                         ::core_logger::Logger::instance().warningf(__VA_ARGS__))
+#define CORE_LOGGER_ERRORF(...)                                                    \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Error,                           \
+                         ::core_logger::Logger::instance().errorf(__VA_ARGS__))
+#define CORE_LOGGER_CRITICALF(...)                                                 \
+  CORE_LOGGER_DETAIL_LOG(::core_logger::LogLevel::Critical,                        \
+                         ::core_logger::Logger::instance().criticalf(__VA_ARGS__))
 
-// Zero-cost early exit pattern (plog-inspired)
-#define IF_LOG_(log_level)                                                         \
-  if (!core::should_log(log_level)) {                                              \
-    ;                                                                          \
-  } else
+#define CORE_LOGGER_TRACE_LOC(msg)                                                 \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Trace,                                              \
+      ::core_logger::Logger::instance().trace(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                               msg))
+#define CORE_LOGGER_DEBUG_LOC(msg)                                                 \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Debug,                                              \
+      ::core_logger::Logger::instance().debug(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                               msg))
+#define CORE_LOGGER_INFO_LOC(msg)                                                  \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Info,                                               \
+      ::core_logger::Logger::instance().info(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                              msg))
+#define CORE_LOGGER_WARNING_LOC(msg)                                               \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Warning,                                            \
+      ::core_logger::Logger::instance().warning(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                                 msg))
+#define CORE_LOGGER_ERROR_LOC(msg)                                                 \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Error,                                              \
+      ::core_logger::Logger::instance().error(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                               msg))
+#define CORE_LOGGER_CRITICAL_LOC(msg)                                              \
+  CORE_LOGGER_DETAIL_LOG(                                                          \
+      ::core_logger::LogLevel::Critical,                                           \
+      ::core_logger::Logger::instance().critical(CORE_LOGGER_DETAIL_SOURCE_LOCATION(), \
+                                                  msg))
 
-// Basic logging macros (without source location)
-#define LOG_TRACE(msg)                                                      \
-  IF_LOG_(core::LogLevel::TRACE) core::Logger::instance().trace(msg)
-#define LOG_DEBUG(msg)                                                      \
-  IF_LOG_(core::LogLevel::DEBUG) core::Logger::instance().debug(msg)
-#define LOG_INFO(msg)                                                       \
-  IF_LOG_(core::LogLevel::INFO) core::Logger::instance().info(msg)
-#define LOG_WARNING(msg)                                                    \
-  IF_LOG_(core::LogLevel::WARNING) core::Logger::instance().warning(msg)
-#define LOG_ERROR(msg)                                                      \
-  IF_LOG_(core::LogLevel::ERROR) core::Logger::instance().error(msg)
-#define LOG_CRITICAL(msg)                                                   \
-  IF_LOG_(core::LogLevel::CRITICAL) core::Logger::instance().critical(msg)
-
-// Printf-style macros (most common usage)
-#define LOG_TRACEF(...)                                                     \
-  IF_LOG_(core::LogLevel::TRACE) core::Logger::instance().tracef(__VA_ARGS__)
-#define LOG_DEBUGF(...)                                                     \
-  IF_LOG_(core::LogLevel::DEBUG) core::Logger::instance().debugf(__VA_ARGS__)
-#define LOG_INFOF(...)                                                      \
-  IF_LOG_(core::LogLevel::INFO) core::Logger::instance().infof(__VA_ARGS__)
-#define LOG_WARNINGF(...)                                                   \
-  IF_LOG_(core::LogLevel::WARNING)                                             \
-  core::Logger::instance().warningf(__VA_ARGS__)
-#define LOG_ERRORF(...)                                                     \
-  IF_LOG_(core::LogLevel::ERROR) core::Logger::instance().errorf(__VA_ARGS__)
-#define LOG_CRITICALF(...)                                                  \
-  IF_LOG_(core::LogLevel::CRITICAL)                                            \
-  core::Logger::instance().criticalf(__VA_ARGS__)
-
-// With source location (for debugging)
-#define LOG_TRACE_LOC(msg)                                                  \
-  IF_LOG_(core::LogLevel::TRACE) core::Logger::instance().trace(CORE_LOC(), msg)
-#define LOG_DEBUG_LOC(msg)                                                  \
-  IF_LOG_(core::LogLevel::DEBUG) core::Logger::instance().debug(CORE_LOC(), msg)
-#define LOG_INFO_LOC(msg)                                                   \
-  IF_LOG_(core::LogLevel::INFO) core::Logger::instance().info(CORE_LOC(), msg)
-#define LOG_WARNING_LOC(msg)                                                \
-  IF_LOG_(core::LogLevel::WARNING)                                             \
-  core::Logger::instance().warning(CORE_LOC(), msg)
-#define LOG_ERROR_LOC(msg)                                                  \
-  IF_LOG_(core::LogLevel::ERROR) core::Logger::instance().error(CORE_LOC(), msg)
-#define LOG_CRITICAL_LOC(msg)                                               \
-  IF_LOG_(core::LogLevel::CRITICAL)                                            \
-  core::Logger::instance().critical(CORE_LOC(), msg)
-
-// Conditional logging (plog pattern)
-#define LOG_INFO_IF(cond, msg)                                              \
-  if (!(cond)) {                                                               \
-    ;                                                                          \
-  } else                                                                       \
-    LOG_INFO(msg)
-
-#define LOG_ERROR_IF(cond, msg)                                             \
-  if (!(cond)) {                                                               \
-    ;                                                                          \
-  } else                                                                       \
-    LOG_ERROR(msg)
-
-// ============================================================================
-// USAGE EXAMPLE
-// ============================================================================
-
-#if 0
-#include <core/logger.hpp>
-
-int main() {
-    // Initialize
-    core::LogConfig config;
-    config.min_level = core::LogLevel::DEBUG;
-    config.console_output = true;
-    config.file_output = true;
-    config.log_file_path = "logs/app.log";
-    config.colored_output = true;
-    
-    core::Logger::instance().initialize(config);
-    
-    // Usage
-    LOG_INFO("Application starting");
-    LOG_DEBUGF("Loaded %d configuration items", 42);
-    LOG_WARNINGF("Using fallback device: %s", "CPU");
-    LOG_ERROR_LOC("Critical error occurred");  // With source location
-    
-    // Conditional
-    LOG_INFO_IF(true, "This will log");
-    LOG_INFO_IF(false, "This won't log");
-    
-    return 0;
-}
-#endif
+#define CORE_LOGGER_INFO_IF(condition, msg)                                        \
+  do {                                                                             \
+    if (condition) {                                                               \
+      CORE_LOGGER_INFO(msg);                                                       \
+    }                                                                              \
+  } while (false)
+#define CORE_LOGGER_ERROR_IF(condition, msg)                                       \
+  do {                                                                             \
+    if (condition) {                                                               \
+      CORE_LOGGER_ERROR(msg);                                                      \
+    }                                                                              \
+  } while (false)
