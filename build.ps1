@@ -61,7 +61,8 @@ function Repair-StaleCMakeCache {
     $buildPath = [System.IO.Path]::GetFullPath($buildPath).TrimEnd([char[]]@('\', '/'))
     $sourcePath = [System.IO.Path]::GetFullPath($sourcePath).TrimEnd([char[]]@('\', '/'))
     $projectPath = [System.IO.Path]::GetFullPath($PSScriptRoot).TrimEnd([char[]]@('\', '/'))
-    if (-not $buildPath.StartsWith($projectPath + '\', [StringComparison]::OrdinalIgnoreCase)) {
+    $projectPrefix = $projectPath + [System.IO.Path]::DirectorySeparatorChar
+    if (-not $buildPath.StartsWith($projectPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw "Refusing to repair CMake cache outside the project: $buildPath"
     }
     $cachePath = Join-Path $buildPath 'CMakeCache.txt'
