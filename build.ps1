@@ -9,10 +9,7 @@ $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
 $buildFolder = $Configuration
 $buildDirectory = Join-Path $projectRoot (Join-Path '.builds' $buildFolder)
-$installDirectory = Join-Path $projectRoot '.dist\install'
-if ($Configuration -eq 'Debug') {
-    $installDirectory = Join-Path $installDirectory 'Debug'
-}
+$installDirectory = Join-Path (Join-Path $projectRoot '.dist') $Configuration
 
 $logDirectory = Join-Path $projectRoot '.logs'
 $timestamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
