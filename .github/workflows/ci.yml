@@ -17,11 +17,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - os: windows-2022
             architecture: x86
-          - os: windows-latest
+          - os: windows-2022
             architecture: x64
-          - os: windows-latest
+          - os: windows-2022
             architecture: arm64
           - os: ubuntu-latest
             architecture: x64
@@ -34,8 +34,8 @@ jobs:
         run: ./build.ps1 -Architecture ${{ matrix.architecture }}
 
   json-support:
-    runs-on: windows-latest
-    name: windows-latest (x64, JSON)
+    runs-on: windows-2022
+    name: windows-2022 (x64, JSON)
     steps:
       - uses: actions/checkout@v4
       - name: Build, test, install, and package with JSON support
