@@ -5,9 +5,15 @@ until included in a versioned release.
 
 ## [Unreleased]
 
+### Added
+
+- Automated logger tests and an installed-package consumer check.
+- x86, x64, and ARM64 build targets and ZIP packages.
+- Optional JSON-enabled CI validation.
+
 ### Changed
 
-- Standardize the build, example compilation, installation, and CI workflow.
+- Standardize architecture-specific builds, testing, installation, and packaging.
 - Use the PolyForm Noncommercial License 1.0.0 consistently.
 
 ## [0.9.0]

@@ -2,18 +2,67 @@
 param(
     [ValidateSet('Release', 'Debug')]
     [string]$Configuration = 'Release',
+    [ValidateSet('x86', 'x64', 'arm64')]
+    [string]$Architecture,
+    [switch]$JsonSupport,
     [string]$Generator
 )
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = $PSScriptRoot
-$buildFolder = $Configuration
+
+function Get-HostArchitecture {
+    $architecture = $env:PROCESSOR_ARCHITEW6432
+    if (-not $architecture) {
+        $architecture = $env:PROCESSOR_ARCHITECTURE
+    }
+    if (-not $architecture) {
+        $architecture = [System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    }
+
+    switch -Regex ($architecture.ToLowerInvariant()) {
+        '^(arm64|aarch64)$' { return 'arm64' }
+        '^(amd64|x64|x86_64)$' { return 'x64' }
+        '^(x86|i[3-6]86)$' { return 'x86' }
+        default { throw "Unsupported host architecture: $architecture" }
+    }
+}
+
+if (-not $Architecture) {
+    $Architecture = Get-HostArchitecture
+}
+
+$Architecture = $Architecture.ToLowerInvariant()
+$hostArchitecture = Get-HostArchitecture
+$isWindows = $env:OS -eq 'Windows_NT'
+if (-not $Generator -and $isWindows) {
+    $Generator = 'Visual Studio 17 2022'
+}
+
+if ($Generator) {
+    $generatorArguments = @('-G', $Generator)
+} else {
+    $generatorArguments = @()
+}
+
+if ($isWindows -and $Generator -like 'Visual Studio*') {
+    $visualStudioArchitecture = switch ($Architecture) {
+        'x86' { 'Win32' }
+        'x64' { 'x64' }
+        'arm64' { 'ARM64' }
+    }
+    $generatorArguments += @('-A', $visualStudioArchitecture)
+} elseif ($Architecture -ne $hostArchitecture) {
+    throw "Generator '$Generator' cannot target $Architecture from a $hostArchitecture host."
+}
+
+$buildFolder = "$Configuration-$Architecture"
 $buildDirectory = Join-Path $projectRoot (Join-Path '.builds' $buildFolder)
-$installDirectory = Join-Path (Join-Path $projectRoot '.dist') $Configuration
+$installDirectory = Join-Path (Join-Path $projectRoot '.dist') $buildFolder
 
 $logDirectory = Join-Path $projectRoot '.logs'
 $timestamp = Get-Date -Format 'yyyy-MM-dd_HH-mm-ss'
-$logPath = Join-Path $logDirectory "${timestamp}_build.log"
+$logPath = Join-Path $logDirectory "${timestamp}_${Configuration}_${Architecture}_build.log"
 $collisionNumber = 1
 while (Test-Path -LiteralPath $logPath) {
     $logPath = Join-Path $logDirectory (
@@ -49,9 +98,13 @@ function Repair-StaleCMakeCache {
 
     $buildPath = $null
     $sourcePath = $PSScriptRoot
+    $requestedGenerator = $null
+    $requestedPlatform = $null
     for ($index = 0; $index -lt ($Arguments.Count - 1); $index++) {
         if ($Arguments[$index] -ieq '-B') { $buildPath = $Arguments[$index + 1] }
         elseif ($Arguments[$index] -ieq '-S') { $sourcePath = $Arguments[$index + 1] }
+        elseif ($Arguments[$index] -ieq '-G') { $requestedGenerator = $Arguments[$index + 1] }
+        elseif ($Arguments[$index] -ieq '-A') { $requestedPlatform = $Arguments[$index + 1] }
     }
     if (-not $buildPath) { return }
 
@@ -68,10 +121,27 @@ function Repair-StaleCMakeCache {
     $cache = Get-Content -LiteralPath $cachePath -ErrorAction Stop
     $sourceEntry = $cache | Where-Object { $_ -match '^CMAKE_HOME_DIRECTORY:INTERNAL=' } | Select-Object -First 1
     $buildEntry = $cache | Where-Object { $_ -match '^CMAKE_CACHEFILE_DIR:INTERNAL=' } | Select-Object -First 1
+    $generatorEntry = $cache | Where-Object { $_ -match '^CMAKE_GENERATOR:INTERNAL=' } | Select-Object -First 1
+    $platformEntry = $cache | Where-Object { $_ -match '^CMAKE_GENERATOR_PLATFORM:INTERNAL=' } | Select-Object -First 1
     $cachedSource = if ($sourceEntry) { $sourceEntry -replace '^CMAKE_HOME_DIRECTORY:INTERNAL=', '' } else { '' }
     $cachedBuild = if ($buildEntry) { $buildEntry -replace '^CMAKE_CACHEFILE_DIR:INTERNAL=', '' } else { '' }
-    if (($cachedSource -and [System.IO.Path]::GetFullPath($cachedSource).TrimEnd([char[]]@('\', '/')) -ne $sourcePath) -or
-        ($cachedBuild -and [System.IO.Path]::GetFullPath($cachedBuild).TrimEnd([char[]]@('\', '/')) -cne $buildPath)) {
+    $cachedGenerator = if ($generatorEntry) { $generatorEntry -replace '^CMAKE_GENERATOR:INTERNAL=', '' } else { '' }
+    $cachedPlatform = if ($platformEntry) { $platformEntry -replace '^CMAKE_GENERATOR_PLATFORM:INTERNAL=', '' } else { '' }
+    $cachedSourcePath = if ($cachedSource) {
+        [System.IO.Path]::GetFullPath($cachedSource).TrimEnd([char[]]@('\', '/'))
+    } else { '' }
+    $cachedBuildPath = if ($cachedBuild) {
+        [System.IO.Path]::GetFullPath($cachedBuild).TrimEnd([char[]]@('\', '/'))
+    } else { '' }
+    $sourceMismatch = $cachedSourcePath -and -not [string]::Equals(
+        $cachedSourcePath, $sourcePath, [StringComparison]::OrdinalIgnoreCase)
+    $buildMismatch = $cachedBuildPath -and -not [string]::Equals(
+        $cachedBuildPath, $buildPath, [StringComparison]::OrdinalIgnoreCase)
+    $generatorMismatch = $requestedGenerator -and -not [string]::Equals(
+        $cachedGenerator, $requestedGenerator, [StringComparison]::OrdinalIgnoreCase)
+    $platformMismatch = $requestedPlatform -and -not [string]::Equals(
+        $cachedPlatform, $requestedPlatform, [StringComparison]::OrdinalIgnoreCase)
+    if ($sourceMismatch -or $buildMismatch -or $generatorMismatch -or $platformMismatch) {
         Write-BuildLog -Message "Stale CMake cache detected; recreating generated build directory '$buildPath'." -Level 'WARN ' -Stage $Stage
         Remove-Item -LiteralPath $buildPath -Recurse -Force -ErrorAction Stop
     }
@@ -100,7 +170,11 @@ function Invoke-LoggedCommand {
     $ErrorActionPreference = 'Continue'
     try {
         & $FilePath @Arguments 2>&1 | ForEach-Object {
-            $line = [string]$_
+            if ($_ -is [System.Management.Automation.ErrorRecord]) {
+                $line = $_.Exception.Message
+            } else {
+                $line = [string]$_
+            }
             $level = 'INFO '
             if ($line -match '(?i)(CMake Error|fatal error|errors while running CTest|error [A-Z]+\d+)') {
                 $level = 'ERROR'
@@ -125,16 +199,19 @@ function Invoke-LoggedCommand {
 try {
     $script:BuildStage = 'build'
     Write-BuildLog -Message "core-logger build started; configuration=$Configuration; log=$logPath" -Level 'START' -Stage 'build'
-    $configureArguments = @()
-    if ($Generator) {
-        $configureArguments += @('-G', $Generator)
-    }
-    $configureArguments += @(
+    $jsonSupportValue = if ($JsonSupport) { 'ON' } else { 'OFF' }
+    $configureArguments = $generatorArguments + @(
         '-S', $projectRoot,
         '-B', $buildDirectory,
         "-DCMAKE_INSTALL_PREFIX=$installDirectory",
-        '-DCORE_LOGGER_BUILD_EXAMPLES=ON'
+        "-DCORE_LOGGER_ARCHITECTURE=$Architecture",
+        '-DCORE_LOGGER_BUILD_EXAMPLES=ON',
+        '-DCORE_LOGGER_BUILD_TESTS=ON',
+        "-DCORE_LOGGER_JSON_SUPPORT=$jsonSupportValue"
     )
+    if ($Generator -notlike 'Visual Studio*' -and $Generator -notlike '*Multi-Config*') {
+        $configureArguments += "-DCMAKE_BUILD_TYPE=$Configuration"
+    }
 
     Invoke-LoggedCommand -FilePath 'cmake' -Arguments $configureArguments
     Invoke-LoggedCommand -FilePath 'cmake' -Arguments @(
@@ -142,13 +219,68 @@ try {
         '--config', $Configuration,
         '--parallel'
     )
+    $canRunTests = $true
+    if ($isWindows) {
+        if ($hostArchitecture -eq 'x64') {
+            $canRunTests = $Architecture -in @('x86', 'x64')
+        } elseif ($hostArchitecture -eq 'x86') {
+            $canRunTests = $Architecture -eq 'x86'
+        }
+    } else {
+        $canRunTests = $Architecture -eq $hostArchitecture
+    }
+
+    if ($canRunTests) {
+        Invoke-LoggedCommand -FilePath 'ctest' -Arguments @(
+            '--test-dir', $buildDirectory,
+            '-C', $Configuration,
+            '--output-on-failure'
+        ) -Stage 'test'
+    } else {
+        Write-BuildLog -Message "Skipping test execution: $Architecture binaries cannot run on the $hostArchitecture host." -Level 'WARN ' -Stage 'test'
+    }
+
     Invoke-LoggedCommand -FilePath 'cmake' -Arguments @(
         '--install', $buildDirectory,
         '--config', $Configuration,
         '--prefix', $installDirectory
-    )
+    ) -Stage 'install'
 
-    Write-BuildLog -Message 'Build, example compilation, and installation completed successfully.' -Level 'SUCCESS' -Stage 'build'
+    $packageConsumerSource = Join-Path $projectRoot 'tests\package-consumer'
+    $packageConsumerBuild = Join-Path $buildDirectory 'package-consumer'
+    $packageConsumerConfigureArguments = $generatorArguments + @(
+        '-S', $packageConsumerSource,
+        '-B', $packageConsumerBuild,
+        "-DCMAKE_PREFIX_PATH=$installDirectory"
+    )
+    if ($Generator -notlike 'Visual Studio*' -and $Generator -notlike '*Multi-Config*') {
+        $packageConsumerConfigureArguments += "-DCMAKE_BUILD_TYPE=$Configuration"
+    }
+    Invoke-LoggedCommand -FilePath 'cmake' -Arguments $packageConsumerConfigureArguments -Stage 'package-test'
+    Invoke-LoggedCommand -FilePath 'cmake' -Arguments @(
+        '--build', $packageConsumerBuild,
+        '--config', $Configuration,
+        '--parallel'
+    ) -Stage 'package-test'
+    if ($canRunTests) {
+        Invoke-LoggedCommand -FilePath 'ctest' -Arguments @(
+            '--test-dir', $packageConsumerBuild,
+            '-C', $Configuration,
+            '--output-on-failure'
+        ) -Stage 'package-test'
+    }
+
+    Invoke-LoggedCommand -FilePath 'cpack' -Arguments @(
+        '--config', (Join-Path $buildDirectory 'CPackConfig.cmake'),
+        '-C', $Configuration,
+        '--verbose'
+    ) -Stage 'package'
+    $packageStageDirectory = Join-Path $installDirectory '_CPack_Packages'
+    if (Test-Path -LiteralPath $packageStageDirectory -PathType Container) {
+        Remove-Item -LiteralPath $packageStageDirectory -Recurse -Force -ErrorAction Stop
+    }
+
+    Write-BuildLog -Message 'Build, tests, example compilation, installation, and packaging completed successfully.' -Level 'SUCCESS' -Stage 'build'
     exit 0
 }
 catch {

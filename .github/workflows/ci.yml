@@ -16,10 +16,28 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        include:
+          - os: windows-latest
+            architecture: x86
+          - os: windows-latest
+            architecture: x64
+          - os: windows-latest
+            architecture: arm64
+          - os: ubuntu-latest
+            architecture: x64
     runs-on: ${{ matrix.os }}
+    name: ${{ matrix.os }} (${{ matrix.architecture }})
     steps:
       - uses: actions/checkout@v4
-      - name: Build and install
+      - name: Build, test, install, and package
         shell: pwsh
-        run: ./build.ps1
+        run: ./build.ps1 -Architecture ${{ matrix.architecture }}
+
+  json-support:
+    runs-on: windows-latest
+    name: windows-latest (x64, JSON)
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test, install, and package with JSON support
+        shell: pwsh
+        run: ./build.ps1 -Architecture x64 -JsonSupport
