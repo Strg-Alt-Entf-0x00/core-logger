@@ -1,5 +1,10 @@
 # core-logger
 
+[![Version](https://img.shields.io/badge/version-0.9.0-blue.svg)](https://github.com/Strg-Alt-Entf-0x00/core-logger)
+[![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue.svg)](LICENSE)
+[![CI](https://github.com/Strg-Alt-Entf-0x00/core-logger/actions/workflows/ci.yml/badge.svg)](https://github.com/Strg-Alt-Entf-0x00/core-logger/actions/workflows/ci.yml)
+[![C++](https://img.shields.io/badge/C++-20-orange.svg)](https://isocpp.org/)
+
 `core-logger` is a header-only C++20 logging library. Its C++ namespace is
 `core_logger`, and its CMake target is `core_logger::core_logger`.
 
