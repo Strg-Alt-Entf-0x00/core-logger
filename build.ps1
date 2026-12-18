@@ -246,7 +246,7 @@ try {
         '--prefix', $installDirectory
     ) -Stage 'install'
 
-    $packageConsumerSource = Join-Path $projectRoot 'tests\package-consumer'
+    $packageConsumerSource = Join-Path (Join-Path $projectRoot 'tests') 'package-consumer'
     $packageConsumerBuild = Join-Path $buildDirectory 'package-consumer'
     $packageConsumerConfigureArguments = $generatorArguments + @(
         '-S', $packageConsumerSource,
