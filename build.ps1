@@ -34,8 +34,8 @@ if (-not $Architecture) {
 
 $Architecture = $Architecture.ToLowerInvariant()
 $hostArchitecture = Get-HostArchitecture
-$isWindows = $env:OS -eq 'Windows_NT'
-if (-not $Generator -and $isWindows) {
+$isWindowsHost = $env:OS -eq 'Windows_NT'
+if (-not $Generator -and $isWindowsHost) {
     $Generator = 'Visual Studio 17 2022'
 }
 
@@ -45,7 +45,7 @@ if ($Generator) {
     $generatorArguments = @()
 }
 
-if ($isWindows -and $Generator -like 'Visual Studio*') {
+if ($isWindowsHost -and $Generator -like 'Visual Studio*') {
     $visualStudioArchitecture = switch ($Architecture) {
         'x86' { 'Win32' }
         'x64' { 'x64' }
@@ -220,7 +220,7 @@ try {
         '--parallel'
     )
     $canRunTests = $true
-    if ($isWindows) {
+    if ($isWindowsHost) {
         if ($hostArchitecture -eq 'x64') {
             $canRunTests = $Architecture -in @('x86', 'x64')
         } elseif ($hostArchitecture -eq 'x86') {
