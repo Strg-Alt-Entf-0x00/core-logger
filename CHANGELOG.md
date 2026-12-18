@@ -16,6 +16,7 @@ until included in a versioned release.
 - Standardize architecture-specific builds, testing, installation, and packaging.
 - Report file I/O and formatting failures instead of silently disabling output.
 - Format long messages without truncating them.
+- Refresh user documentation to match the public API and supported build options.
 - Use the PolyForm Noncommercial License 1.0.0 consistently.
 
 ## [0.9.0]
