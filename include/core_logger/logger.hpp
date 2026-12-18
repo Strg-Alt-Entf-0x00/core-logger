@@ -1,47 +1,25 @@
 /**
  * @file core_logger/logger.hpp
- * @brief Core Logger - Professional C++20 Logging Library
- *
- * Universal logging library.
- * Designed by learning from industry leaders:
- * - spdlog (24k+ stars) - Performance & template patterns
- * - plog (2.2k+ stars) - Header-only & macro patterns
- *
- * Features:
- * - Header-only (single include)
- * - C++20 std::source_location (automatic file/line tracking)
- * - Thread-safe (C++11 magic statics + mutex)
- * - Runtime level filtering (disabled log messages skip formatting)
- * - Printf-style formatting API
- * - Colored console output (ANSI)
- * - File output with size-based rotation
- * - Optional JSON output (yyjson integration)
- * - Concepts for type safety
- * - std::format support (C++20)
- *
- * @version 0.9.0
- * @date 2026-06-17
- * @license PolyForm Noncommercial License 1.0.0
- * @author Projects Team
- * @standard C++20 (Minimum requirement)
+ * @brief C++20 header-only logging library.
  */
 
 #pragma once
 
 #include <atomic>
 #include <chrono>
-#include <concepts> // C++20: Concepts for type safety
+#include <concepts>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <format> // C++20: std::format support
+#include <format>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <mutex>
-#include <source_location> // C++20: Automatic source location
+#include <source_location>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -95,17 +73,11 @@ struct LogConfig {
 // C++20: Native source location tracking
 using SourceLoc = std::source_location;
 
-// ============================================================================
-// Concepts (C++20 Type Safety)
-// ============================================================================
-
-// Concept: LoggableType - Can be formatted/printed
 template <typename T>
 concept LoggableType = requires(T value) {
   { std::format("{}", value) } -> std::convertible_to<std::string>;
 } || std::is_convertible_v<T, std::string_view>;
 
-// Concept: StringLike - Can be used as string
 template <typename T>
 concept StringLike =
     std::convertible_to<T, std::string_view> || std::same_as<T, std::string> ||
@@ -144,15 +116,36 @@ public:
             "file rotation size and max_files must be greater than zero");
       }
     }
+    if (config.json_format && !config.file_output) {
+      throw std::invalid_argument(
+          "json_format requires file_output to be enabled");
+    }
+#ifndef CORE_LOGGER_JSON_SUPPORT
+    if (config.json_format) {
+      throw std::invalid_argument(
+          "json_format requires CORE_LOGGER_JSON_SUPPORT");
+    }
+#endif
 
     std::lock_guard<std::mutex> lock(mutex_);
+    if (file_stream_.is_open()) {
+      file_stream_.flush();
+      if (!file_stream_) {
+        throw std::ios_base::failure("Failed to flush the current log file");
+      }
+      file_stream_.close();
+      if (file_stream_.fail()) {
+        throw std::ios_base::failure("Failed to close the current log file");
+      }
+    }
+    file_stream_.clear();
     config_ = config;
     level_.store(config.min_level, std::memory_order_relaxed);
+    current_file_size_ = 0;
 
-    if (config_.file_output && !config_.log_file_path.empty()) {
+    if (config_.file_output) {
       open_log_file();
     }
-
   }
 
   // ========================================================================
@@ -167,7 +160,8 @@ public:
 
   // Fast level check used by logging macros
   inline bool should_log(LogLevel log_level) const {
-    return log_level >= level_.load(std::memory_order_relaxed);
+    return log_level != LogLevel::Off &&
+           log_level >= level_.load(std::memory_order_relaxed);
   }
 
   // ========================================================================
@@ -184,7 +178,6 @@ public:
     const std::string timestamp = get_timestamp();
     const char *level_str = level_to_string(log_level);
 
-    // Format: [2026-06-17 14:32:15.123] [INFO] message
     std::ostringstream oss;
     oss << "[" << timestamp << "] [" << level_str << "]";
 
@@ -203,11 +196,17 @@ public:
     }
 
     // File output
-    if (config_.file_output && file_stream_.is_open()) {
+    if (config_.file_output) {
+      if (!file_stream_.is_open()) {
+        throw std::ios_base::failure("The configured log file is not open");
+      }
       if (config_.json_format) {
         write_json(log_level, log_message, loc);
       } else {
         file_stream_ << formatted << std::endl;
+        if (!file_stream_) {
+          throw std::ios_base::failure("Failed to write to the log file");
+        }
         update_file_size_and_rotate();
       }
     }
@@ -223,20 +222,24 @@ public:
   void logf(LogLevel log_level, const char *format, Args &&...args) {
     if (!should_log(log_level))
       return;
+    if (!format) {
+      throw std::invalid_argument("format must not be null");
+    }
 
-    char buffer[2048];
-    std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-    log(log_level, std::string_view(buffer));
+    const std::string message = format_message(format, std::forward<Args>(args)...);
+    log(log_level, message);
   }
 
   template <typename... Args>
   void logf(SourceLoc loc, LogLevel log_level, const char *format, Args &&...args) {
     if (!should_log(log_level))
       return;
+    if (!format) {
+      throw std::invalid_argument("format must not be null");
+    }
 
-    char buffer[2048];
-    std::snprintf(buffer, sizeof(buffer), format, std::forward<Args>(args)...);
-    log(loc, log_level, std::string_view(buffer));
+    const std::string message = format_message(format, std::forward<Args>(args)...);
+    log(loc, log_level, message);
   }
 
   // ========================================================================
@@ -303,48 +306,77 @@ public:
     std::lock_guard<std::mutex> lock(mutex_);
     if (file_stream_.is_open()) {
       file_stream_.flush();
+      if (!file_stream_) {
+        throw std::ios_base::failure("Failed to flush the log file");
+      }
     }
   }
 
   void close() {
     std::lock_guard<std::mutex> lock(mutex_);
     if (file_stream_.is_open()) {
+      file_stream_.flush();
+      if (!file_stream_) {
+        throw std::ios_base::failure("Failed to flush the log file");
+      }
       file_stream_.close();
+      if (file_stream_.fail()) {
+        throw std::ios_base::failure("Failed to close the log file");
+      }
     }
+    file_stream_.clear();
   }
 
 private:
   Logger() = default;
-  ~Logger() { close(); }
+  ~Logger() = default;
+
+  template <typename... Args>
+  static std::string format_message(const char *format, Args &&...args) {
+    const int required =
+        std::snprintf(nullptr, 0, format, std::forward<Args>(args)...);
+    if (required < 0) {
+      throw std::runtime_error("Failed to format the log message");
+    }
+
+    std::string message(static_cast<size_t>(required) + 1, '\0');
+    const int written = std::snprintf(
+        message.data(), message.size(), format, std::forward<Args>(args)...);
+    if (written < 0 || written != required) {
+      throw std::runtime_error("Failed to format the log message");
+    }
+    message.resize(static_cast<size_t>(written));
+    return message;
+  }
 
   std::mutex mutex_;
   std::atomic<LogLevel> level_{LogLevel::Info};
   LogConfig config_;
   std::ofstream file_stream_;
-  size_t current_file_size_ = 0;
+  std::uintmax_t current_file_size_ = 0;
 
   // ========================================================================
   // Helper Methods
   // ========================================================================
 
   void open_log_file() {
-    std::error_code ec;
     if (config_.log_file_path.has_parent_path()) {
-      std::filesystem::create_directories(config_.log_file_path.parent_path(),
-                                          ec);
+      std::filesystem::create_directories(config_.log_file_path.parent_path());
     }
 
-    file_stream_.open(config_.log_file_path, std::ios::app);
+    file_stream_.open(config_.log_file_path, std::ios::out | std::ios::app);
     if (!file_stream_.is_open()) {
-      std::cerr << "[Logger] ERROR: Failed to open log file: "
-                << config_.log_file_path << std::endl;
-      config_.file_output = false;
-    } else {
-      // Get current file size
-      std::filesystem::path p = config_.log_file_path;
-      if (std::filesystem::exists(p)) {
-        current_file_size_ = std::filesystem::file_size(p);
-      }
+      throw std::ios_base::failure("Failed to open log file: " +
+                                   config_.log_file_path.string());
+    }
+
+    std::error_code error;
+    current_file_size_ = std::filesystem::file_size(config_.log_file_path, error);
+    if (error) {
+      file_stream_.close();
+      file_stream_.clear();
+      throw std::filesystem::filesystem_error(
+          "Failed to get the log file size", config_.log_file_path, error);
     }
   }
 
@@ -355,30 +387,37 @@ private:
   }
 
   void rotate_files() {
+    file_stream_.flush();
+    if (!file_stream_) {
+      throw std::ios_base::failure("Failed to flush the log file before rotation");
+    }
     file_stream_.close();
+    if (file_stream_.fail()) {
+      throw std::ios_base::failure("Failed to close the log file before rotation");
+    }
+    file_stream_.clear();
 
-    // Rotate: app.log.3 -> app.log.4, app.log.2 -> app.log.3, etc.
     auto base_path = config_.log_file_path;
+    const auto rotated_path = [&base_path](size_t index) {
+      auto path = base_path;
+      path += "." + std::to_string(index);
+      return path;
+    };
 
-    // Delete oldest
-    auto oldest = base_path.string() + "." + std::to_string(config_.max_files);
-    std::filesystem::remove(oldest);
+    std::filesystem::remove(rotated_path(config_.max_files));
 
-    // Shift files
     for (size_t i = config_.max_files - 1; i > 0; --i) {
-      auto from = base_path.string() + "." + std::to_string(i);
-      auto to = base_path.string() + "." + std::to_string(i + 1);
+      auto from = rotated_path(i);
+      auto to = rotated_path(i + 1);
       if (std::filesystem::exists(from)) {
         std::filesystem::rename(from, to);
       }
     }
 
-    // Rename current to .1
     if (std::filesystem::exists(base_path)) {
-      std::filesystem::rename(base_path, base_path.string() + ".1");
+      std::filesystem::rename(base_path, rotated_path(1));
     }
 
-    // Open new file
     current_file_size_ = 0;
     open_log_file();
   }
@@ -457,51 +496,67 @@ private:
 
 #ifdef CORE_LOGGER_JSON_SUPPORT
   void write_json(LogLevel log_level, std::string_view log_message, SourceLoc loc) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-    yyjson_mut_val *root = yyjson_mut_obj(doc);
-    yyjson_mut_doc_set_root(doc, root);
+    std::unique_ptr<yyjson_mut_doc, decltype(&yyjson_mut_doc_free)> doc(
+        yyjson_mut_doc_new(nullptr), &yyjson_mut_doc_free);
+    if (!doc) {
+      throw std::bad_alloc();
+    }
 
-    // Timestamp
-    yyjson_mut_obj_add_strcpy(doc, root, "timestamp", get_timestamp().c_str());
+    yyjson_mut_val *root = yyjson_mut_obj(doc.get());
+    if (!root) {
+      throw std::bad_alloc();
+    }
+    yyjson_mut_doc_set_root(doc.get(), root);
 
-    // Level
-    yyjson_mut_obj_add_strcpy(doc, root, "level", level_to_string(log_level));
+    const std::string timestamp = get_timestamp();
+    if (!yyjson_mut_obj_add_strcpy(doc.get(), root, "timestamp",
+                                   timestamp.c_str()) ||
+        !yyjson_mut_obj_add_strcpy(doc.get(), root, "level",
+                                   level_to_string(log_level)) ||
+        !yyjson_mut_obj_add_strncpy(
+            doc.get(), root, "message",
+            log_message.empty() ? "" : log_message.data(), log_message.size())) {
+      throw std::bad_alloc();
+    }
 
-    // Message
-    yyjson_mut_obj_add_strncpy(doc, root, "message", log_message.data(),
-                               log_message.size());
-
-    // Source location
     const char *filename = loc.file_name();
     if (filename && filename[0] != '\0') {
-      yyjson_mut_val *loc_obj = yyjson_mut_obj_add_obj(doc, root, "source");
-      yyjson_mut_obj_add_strcpy(doc, loc_obj, "file", filename);
-      yyjson_mut_obj_add_int(doc, loc_obj, "line",
-                             static_cast<int>(loc.line()));
-      yyjson_mut_obj_add_strcpy(doc, loc_obj, "function", loc.function_name());
+      yyjson_mut_val *loc_obj = yyjson_mut_obj_add_obj(doc.get(), root, "source");
+      if (!loc_obj ||
+          !yyjson_mut_obj_add_strcpy(doc.get(), loc_obj, "file", filename) ||
+          !yyjson_mut_obj_add_int(doc.get(), loc_obj, "line",
+                                  static_cast<int>(loc.line())) ||
+          !yyjson_mut_obj_add_strcpy(doc.get(), loc_obj, "function",
+                                     loc.function_name())) {
+        throw std::bad_alloc();
+      }
     }
 
-    // Write to file
-    const char *json = yyjson_mut_write(doc, 0, NULL);
-    if (json) {
-      file_stream_ << json << std::endl;
-      std::free((void *)json);
-      update_file_size_and_rotate();
+    std::unique_ptr<char, decltype(&std::free)> json(
+        yyjson_mut_write(doc.get(), 0, nullptr), &std::free);
+    if (!json) {
+      throw std::runtime_error("Failed to serialize the JSON log entry");
     }
 
-    yyjson_mut_doc_free(doc);
+    file_stream_ << json.get() << std::endl;
+    if (!file_stream_) {
+      throw std::ios_base::failure("Failed to write JSON to the log file");
+    }
+    update_file_size_and_rotate();
   }
 #else
   void write_json(LogLevel, std::string_view, SourceLoc) {
-    // JSON support not enabled
+    throw std::logic_error("JSON output support is not enabled");
   }
 #endif
 
   void update_file_size_and_rotate() {
     const auto position = file_stream_.tellp();
-    if (position != std::streampos(-1)) {
-      current_file_size_ = static_cast<size_t>(static_cast<std::streamoff>(position));
+    if (position == std::streampos(-1)) {
+      throw std::ios_base::failure("Failed to determine the log file size");
     }
+    current_file_size_ =
+        static_cast<std::uintmax_t>(static_cast<std::streamoff>(position));
     check_rotation();
   }
 };

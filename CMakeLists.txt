@@ -129,6 +129,11 @@ if(CORE_LOGGER_BUILD_EXAMPLES)
     add_subdirectory(examples)
 endif()
 
+if(CORE_LOGGER_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
 install(FILES
     README.md
     LICENSE
